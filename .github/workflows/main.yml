@@ -31,21 +31,25 @@ jobs:
           mkdir -p project
           unzip -q "$ZIP" -d project
 
-          PROJECT_DIR=$(find "$PWD/project" -type d -name "BLUESTACKS-iOS-Starter" -print -quit)
+          PROJECT_YML=$(find "$PWD/project" -type f -name "project.yml" -print -quit)
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: BLUESTACKS-iOS-Starter folder not found inside ZIP"
-            find project -maxdepth 4 -print
+          if [ -z "$PROJECT_YML" ]; then
+            echo "ERROR: project.yml not found inside ZIP"
+            find project -maxdepth 5 -print
             exit 1
           fi
 
+          PROJECT_DIR=$(dirname "$PROJECT_YML")
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
+          echo "Found project folder: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
+        shell: bash
         run: |
           set -e
           cd "$PROJECT_DIR"
@@ -70,6 +74,39 @@ jobs:
             INFOPLIST_KEY_CFBundleName=BLUESTACKS-GEGAFF \
             build
 
+      - name: Set Landscape Orientation
+        shell: bash
+        run: |
+          set -e
+
+          APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
+            -maxdepth 1 -type d -name "*.app" -print -quit)
+
+          if [ -z "$APP" ]; then
+            echo "ERROR: App not found"
+            exit 1
+          fi
+
+          PLIST="$APP/Info.plist"
+
+          /usr/libexec/PlistBuddy \
+            -c "Delete :UISupportedInterfaceOrientations" \
+            "$PLIST" 2>/dev/null || true
+
+          /usr/libexec/PlistBuddy \
+            -c "Add :UISupportedInterfaceOrientations array" \
+            "$PLIST"
+
+          /usr/libexec/PlistBuddy \
+            -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" \
+            "$PLIST"
+
+          /usr/libexec/PlistBuddy \
+            -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" \
+            "$PLIST"
+
+          echo "Landscape orientation added"
+
       - name: Verify app and Info.plist
         shell: bash
         run: |
@@ -89,7 +126,16 @@ jobs:
           fi
 
           echo "App found: $APP"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+          echo "Bundle ID:"
+          /usr/libexec/PlistBuddy \
+            -c "Print :CFBundleIdentifier" \
+            "$APP/Info.plist"
+
+          echo "Supported orientations:"
+          /usr/libexec/PlistBuddy \
+            -c "Print :UISupportedInterfaceOrientations" \
+            "$APP/Info.plist"
 
       - name: Package unsigned IPA
         shell: bash
@@ -99,13 +145,20 @@ jobs:
           APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
             -maxdepth 1 -type d -name "*.app" -print -quit)
 
+          if [ -z "$APP" ]; then
+            echo "ERROR: App not found for packaging"
+            exit 1
+          fi
+
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
 
           cd "$RUNNER_TEMP/ipa"
+
           zip -qr "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa" Payload
 
           test -s "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa"
+
           ls -lh "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa"
 
       - name: Upload IPA artifact
