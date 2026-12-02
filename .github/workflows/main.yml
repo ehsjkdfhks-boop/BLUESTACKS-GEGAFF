@@ -1,31 +1,62 @@
+
 name: Build iOS IPA
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: macos-15-intel
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Extract starter project ZIP
+        shell: bash
         run: |
           set -e
-          unzip -q BLUESTACKS-iOS-Starter.zip -d project
-          echo "PROJECT_DIR=$GITHUB_WORKSPACE/project/BLUESTACKS-iOS-Starter" >> "$GITHUB_ENV"
+
+          ZIP=$(find . -maxdepth 1 -type f -iname "BLUESTACKS-iOS-Starter.zip" -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: BLUESTACKS-iOS-Starter.zip not found"
+            ls -la
+            exit 1
+          fi
+
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+
+          PROJECT_DIR=$(find "$PWD/project" -type d -name "BLUESTACKS-iOS-Starter" -print -quit)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: BLUESTACKS-iOS-Starter folder not found inside ZIP"
+            find project -maxdepth 4 -print
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: cd "$PROJECT_DIR" && xcodegen generate
+        run: |
+          set -e
+          cd "$PROJECT_DIR"
+          xcodegen generate
 
       - name: Build unsigned iOS app
+        shell: bash
         run: |
+          set -e
           cd "$PROJECT_DIR"
+
           xcodebuild \
             -project BLUESTACKS-GEGAFF.xcodeproj \
             -scheme BLUESTACKS-GEGAFF \
@@ -34,17 +65,48 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
+            GENERATE_INFOPLIST_FILE=YES \
+            INFOPLIST_KEY_CFBundleIdentifier=com.bs.mobile \
+            INFOPLIST_KEY_CFBundleName=BLUESTACKS-GEGAFF \
             build
 
-      - name: Package unsigned IPA
+      - name: Verify app and Info.plist
+        shell: bash
         run: |
           set -e
-          APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)
-          test -n "$APP"
-          mkdir -p "$PROJECT_DIR/build/ipa/Payload"
-          cp -R "$APP" "$PROJECT_DIR/build/ipa/Payload/"
-          cd "$PROJECT_DIR/build/ipa"
+
+          APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
+            -maxdepth 1 -type d -name "*.app" -print -quit)
+
+          if [ -z "$APP" ]; then
+            echo "ERROR: No .app was created"
+            exit 1
+          fi
+
+          if [ ! -f "$APP/Info.plist" ]; then
+            echo "ERROR: Info.plist is missing"
+            exit 1
+          fi
+
+          echo "App found: $APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -e
+
+          APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
+            -maxdepth 1 -type d -name "*.app" -print -quit)
+
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+
+          cd "$RUNNER_TEMP/ipa"
           zip -qr "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa" Payload
+
+          test -s "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa"
+          ls -lh "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
