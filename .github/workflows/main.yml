@@ -1,0 +1,54 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract starter project ZIP
+        run: |
+          set -e
+          unzip -q BLUESTACKS-iOS-Starter.zip -d project
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/project/BLUESTACKS-iOS-Starter" >> "$GITHUB_ENV"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: cd "$PROJECT_DIR" && xcodegen generate
+
+      - name: Build unsigned iOS app
+        run: |
+          cd "$PROJECT_DIR"
+          xcodebuild \
+            -project BLUESTACKS-GEGAFF.xcodeproj \
+            -scheme BLUESTACKS-GEGAFF \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP"
+          mkdir -p "$PROJECT_DIR/build/ipa/Payload"
+          cp -R "$APP" "$PROJECT_DIR/build/ipa/Payload/"
+          cd "$PROJECT_DIR/build/ipa"
+          zip -qr "$GITHUB_WORKSPACE/BLUESTACKS-GEGAFF.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUESTACKS-GEGAFF-IPA
+          path: BLUESTACKS-GEGAFF.ipa
+          if-no-files-found: error
