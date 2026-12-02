@@ -70,31 +70,6 @@ jobs:
             INFOPLIST_KEY_CFBundleName=BLUESTACKS-GEGAFF \
             build
 
-      - name: Set Landscape Orientation
-        shell: bash
-        run: |
-          set -e
-
-          APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
-            -maxdepth 1 -type d -name "*.app" -print -quit)
-
-          if [ -z "$APP" ]; then
-            echo "ERROR: App not found"
-            exit 1
-          fi
-
-          PLIST="$APP/Info.plist"
-
-          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" 2>/dev/null || true
-
-          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
-
-          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
-
-          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$PLIST"
-
-          echo "Landscape orientation added successfully"
-
       - name: Verify app and Info.plist
         shell: bash
         run: |
@@ -114,11 +89,7 @@ jobs:
           fi
 
           echo "App found: $APP"
-
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
-
-          echo "Supported orientations:"
-          /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations" "$APP/Info.plist"
 
       - name: Package unsigned IPA
         shell: bash
