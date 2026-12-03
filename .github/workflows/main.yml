@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
@@ -40,13 +40,16 @@ jobs:
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_YML")
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project folder: $PROJECT_DIR"
+
+          echo "Project directory: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        shell: bash
+        run: |
+          brew install xcodegen
+          xcodegen version
 
       - name: Generate Xcode project
         shell: bash
@@ -55,10 +58,23 @@ jobs:
           cd "$PROJECT_DIR"
           xcodegen generate
 
-      - name: Build unsigned iOS app
+          echo "Generated Xcode project:"
+          ls -la
+
+      - name: Check Xcode scheme
         shell: bash
         run: |
           set -e
+          cd "$PROJECT_DIR"
+
+          xcodebuild -list \
+            -project BLUESTACKS-GEGAFF.xcodeproj
+
+      - name: Build unsigned iOS app
+        shell: bash
+        run: |
+          set -o pipefail
+
           cd "$PROJECT_DIR"
 
           xcodebuild \
@@ -69,10 +85,12 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             GENERATE_INFOPLIST_FILE=YES \
             INFOPLIST_KEY_CFBundleIdentifier=com.bs.mobile \
             INFOPLIST_KEY_CFBundleName=BLUESTACKS-GEGAFF \
-            build
+            SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
 
       - name: Set Landscape Orientation
         shell: bash
@@ -127,12 +145,10 @@ jobs:
 
           echo "App found: $APP"
 
-          echo "Bundle ID:"
           /usr/libexec/PlistBuddy \
             -c "Print :CFBundleIdentifier" \
             "$APP/Info.plist"
 
-          echo "Supported orientations:"
           /usr/libexec/PlistBuddy \
             -c "Print :UISupportedInterfaceOrientations" \
             "$APP/Info.plist"
@@ -151,6 +167,7 @@ jobs:
           fi
 
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
+
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
 
           cd "$RUNNER_TEMP/ipa"
@@ -167,3 +184,11 @@ jobs:
           name: BLUESTACKS-GEGAFF-IPA
           path: BLUESTACKS-GEGAFF.ipa
           if-no-files-found: error
+
+      - name: Upload Xcode build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUESTACKS-GEGAFF-Build-Log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
