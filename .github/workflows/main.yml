@@ -63,7 +63,7 @@ jobs:
               }
 
               static func getFPS() -> Int {
-                  return 120
+                  return 500
               }
           }
           SWIFT
