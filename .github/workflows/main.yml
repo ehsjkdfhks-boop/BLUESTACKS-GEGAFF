@@ -20,10 +20,11 @@ jobs:
         run: |
           set -e
 
-          ZIP=$(find . -maxdepth 1 -type f -iname "BLUESTACKS-iOS-Starter.zip" -print -quit)
+          ZIP=$(find . -maxdepth 1 -type f \
+            -iname "BLUESTACKS-iOS-Starter.zip" -print -quit)
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: BLUESTACKS-iOS-Starter.zip not found"
+            echo "ERROR: Starter ZIP not found"
             ls -la
             exit 1
           fi
@@ -31,10 +32,11 @@ jobs:
           mkdir -p project
           unzip -q "$ZIP" -d project
 
-          PROJECT_YML=$(find "$PWD/project" -type f -name "project.yml" -print -quit)
+          PROJECT_YML=$(find "$PWD/project" \
+            -type f -name "project.yml" -print -quit)
 
           if [ -z "$PROJECT_YML" ]; then
-            echo "ERROR: project.yml not found inside ZIP"
+            echo "ERROR: project.yml not found"
             find project -maxdepth 5 -print
             exit 1
           fi
@@ -43,7 +45,53 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
           echo "Project directory: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+
+      - name: Add PerformanceModule and ModuleManager
+        shell: bash
+        run: |
+          set -e
+
+          mkdir -p "$PROJECT_DIR/Sources"
+
+          cat > "$PROJECT_DIR/Sources/PerformanceModule.swift" <<'SWIFT'
+          import Foundation
+
+          enum PerformanceModule {
+
+              static func execute() -> String {
+                  return "Performance Module Loaded Successfully"
+              }
+
+              static func getFPS() -> Int {
+                  return 120
+              }
+          }
+          SWIFT
+
+          cat > "$PROJECT_DIR/Sources/ModuleManager.swift" <<'SWIFT'
+          import Foundation
+
+          final class ModuleManager {
+
+              static let shared = ModuleManager()
+
+              private init() {}
+
+              func injectModule() -> String {
+
+                  let result = PerformanceModule.execute()
+                  let fps = PerformanceModule.getFPS()
+
+                  return """
+                  MODULE LOADED
+                  \(result)
+                  FPS CONFIG: \(fps)
+                  """
+              }
+          }
+          SWIFT
+
+          echo "Swift module files created"
 
       - name: Install XcodeGen
         shell: bash
@@ -56,9 +104,10 @@ jobs:
         run: |
           set -e
           cd "$PROJECT_DIR"
+
           xcodegen generate
 
-          echo "Generated Xcode project:"
+          echo "Generated project:"
           ls -la
 
       - name: Check Xcode scheme
@@ -162,7 +211,7 @@ jobs:
             -maxdepth 1 -type d -name "*.app" -print -quit)
 
           if [ -z "$APP" ]; then
-            echo "ERROR: App not found for packaging"
+            echo "ERROR: App not found"
             exit 1
           fi
 
