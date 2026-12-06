@@ -18,7 +18,7 @@ jobs:
       - name: Extract starter project ZIP
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           ZIP=$(find . -maxdepth 1 -type f \
             -iname "BLUESTACKS-iOS-Starter.zip" -print -quit)
@@ -49,7 +49,7 @@ jobs:
       - name: Add PerformanceModule and ModuleManager
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           mkdir -p "$PROJECT_DIR/Sources"
 
@@ -77,13 +77,14 @@ jobs:
 
               private init() {}
 
-              func injectModule() -> String {
+              func injectModuleFreeFire() -> String {
 
                   let result = PerformanceModule.execute()
                   let fps = PerformanceModule.getFPS()
 
                   return """
-                  MODULE LOADED
+                  FREE FIRE MODULE
+                  STATUS: LOADED
                   \(result)
                   FPS CONFIG: \(fps)
                   """
@@ -93,27 +94,43 @@ jobs:
 
           echo "Swift module files created"
 
+      - name: Verify Swift source files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f "$PROJECT_DIR/Sources/BLUESTACKSApp.swift"
+          test -f "$PROJECT_DIR/Sources/ContentView.swift"
+          test -f "$PROJECT_DIR/Sources/PerformanceModule.swift"
+          test -f "$PROJECT_DIR/Sources/ModuleManager.swift"
+
+          grep -n "injectModuleFreeFire" \
+            "$PROJECT_DIR/Sources/ModuleManager.swift"
+
+          echo "Source files verified"
+
       - name: Install XcodeGen
         shell: bash
         run: |
+          set -euo pipefail
           brew install xcodegen
           xcodegen version
 
       - name: Generate Xcode project
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
           cd "$PROJECT_DIR"
 
           xcodegen generate
 
-          echo "Generated project:"
-          ls -la
+          test -d BLUESTACKS-GEGAFF.xcodeproj
+          echo "Xcode project generated"
 
       - name: Check Xcode scheme
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
           cd "$PROJECT_DIR"
 
           xcodebuild -list \
@@ -144,7 +161,7 @@ jobs:
       - name: Set Landscape Orientation
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
             -maxdepth 1 -type d -name "*.app" -print -quit)
@@ -177,7 +194,7 @@ jobs:
       - name: Verify app and Info.plist
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
             -maxdepth 1 -type d -name "*.app" -print -quit)
@@ -187,10 +204,7 @@ jobs:
             exit 1
           fi
 
-          if [ ! -f "$APP/Info.plist" ]; then
-            echo "ERROR: Info.plist is missing"
-            exit 1
-          fi
+          test -f "$APP/Info.plist"
 
           echo "App found: $APP"
 
@@ -205,7 +219,7 @@ jobs:
       - name: Package unsigned IPA
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           APP=$(find "$PROJECT_DIR/build/DerivedData/Build/Products/Release-iphoneos" \
             -maxdepth 1 -type d -name "*.app" -print -quit)
@@ -216,7 +230,6 @@ jobs:
           fi
 
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
-
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
 
           cd "$RUNNER_TEMP/ipa"
